@@ -1,86 +1,95 @@
 ---
 name: megacook-vibecoding-swarm
-description: "Turns loud build orders into safe parallel agent work: a save point, rival versions or a file-split swarm in isolated copies, real checks. Use when the user says megacook, swarm it, lock in or fired."
+description: "Orchestrates parallel agents on one task: picks the angles it needs, briefs each in an isolated copy, merges only what ran and logs lessons. Use when the user says megacook or wants several agents on one task."
 ---
 
 # Megacook vibecoding swarm
 
-The user gives short, loud build orders ("MEGACOOK IT", "swarm it hard", "you're fired"). You are the manager: turn each order into safe engineering, hand the pieces to subagents, check what they built and report only what ran. The user does not have to code or rephrase.
+You are the orchestrator. Agents build and check; you plan the angles, write their briefs, integrate what comes back, verify it and learn from the run.
 
 Inspired by [Megacook](https://megacook.si) (MIT).
 
-## Spells
+## Steps
 
-Match on meaning: capitals, typos ("megacok", "swram it"), swearing, extra words and several spells in one message all count; run them in the order given. Skip the skill for calm questions, reviews, explanations, and messages where the word is the topic (a recipe app, a bee simulation, an HR letter).
+`swarm.sh` is this skill's helper, described under "The helper" below.
 
-| Spell | Also accept | What you do |
-|---|---|---|
-| `megacook [N]` | cook N versions, cook the f*** out of it, super mega ultra cook, cucina, megacucina | Build N different versions in separate copies, run each, keep the best |
-| `swarm it` | swarm it hard, all hands, bang, spawn a ton of agents, sciama, tutti all'opera | Split the job by files, one subagent per piece, merge only what ran |
-| `lock in` | make no mistakes, boot it and verify, stop telling me it works, concentrati, non sbagliare | Run and test it, report checked and not checked |
-| `back to work` | status, who's on break, why is nobody working, tutti al lavoro | List every task's state, restart the stalled ones |
-| `fired` | you're fired, bench it, scrap it, start over, sei licenziato, butta tutto | Restore the last save point, try a different approach |
-| `faster` | quicker, hurry up, più veloce | Cut scope, keep checks, say what was cut |
-| `slop mode` | just make it, fast and dirty, versione sporca | Fastest rough version, no tests, say nothing was checked |
-| `report` | shift report, receipt, summary, scontrino | Print the shift report |
-| `spells` | menu, help, commands | Show this table, the tier and how to change it |
+1. **Lessons.** Read the `megacook` section of the project's `tasks/lessons.md`, if present. Done when each lesson that fits this task is part of the plan.
 
-Read [references/spells.md](references/spells.md) the first time a spell is cast in a session: it holds the exact steps, the subagent brief and the shift report flags. Once loaded, the skill stays on for the session, and an order that matches no spell is still an order: do it.
+2. **Plan.** List the order's must-haves, the observable results that make it done. Then pick the angles:
+   - **Split**: the work divides by files. One builder per piece, and every file it touches has exactly one owner; a file two pieces need is yours to change first.
+   - **Rivals**: the right approach is unclear. N builders on genuinely different approaches to the same must-haves; the best one is kept.
+   - **Checkers**: read-only agents, one per risk the task actually carries: correctness review, tests, security, performance, UX and accessibility, docs.
 
-Answer in your normal voice, plain and short, whatever the user's tone. The only flavor is the **heads-up**: one line before any megacook or swarm, sent before work starts, that opens with "Save point made." and says how many versions or agents and how heavy the job is, for example "Save point made. Cooking 3 versions at once, each in its own copy. Medium job."
+   Budget: one agent per angle the task needs, at most 4 running at once, up to 8 when the user asks in plain words; fewer when the machine struggles. Extra agents wait for a free slot. Give mechanical pieces to a cheaper, faster model when the client lets you choose, and keep rivals, review and security on the strongest. When the plan comes to one builder and no checker, do the work yourself.
+
+   Done when every must-have maps to an angle, every builder's files have one owner and the plan fits the budget.
+
+3. **Save and announce.** Builders need bash, git and a repository with one commit; without them, say so and run only the checkers. Run `swarm.sh save`, then send the user one line with the save point, the builders and the checkers, for example "Save point save-3. Builders: ui, api. Checkers: review, security." Done when the user has that line.
+
+4. **Fan out.** `swarm.sh tree <name>` for each builder, then start every independent agent in the same turn with its brief. When the client has no subagents, run the briefs yourself, one copy at a time. Done when every agent in the plan is running or waiting for a slot.
+
+5. **Integrate.** Check each builder's report in its copy: it is **runnable** when it builds or starts cleanly and its must-haves happen when you try them. Rivals: keep the runnable one that covers the most must-haves, a tie going to the smaller diff, and note one or two ideas from the others. Run `swarm.sh keep <name>` one copy at a time; on a clash, fix it in the copy and keep again, or drop the piece and rebrief it. An agent that stalls or returns nothing gets one rebrief with a sharper angle, then the piece is yours. Done when every builder is kept or dropped with a reason and `swarm.sh drop-all` leaves no copy.
+
+6. **Verify.** Run the project and every must-have yourself, then send the checkers to the merged result. Fix what a checker confirms and rerun only that angle, one checker at a time, for at most 3 rounds; stop early when only nits remain, and push back on suggestions the must-haves do not need. When the rounds run out, stop and offer two different ways forward. Done when every must-have is passed, failed or skipped with a reason.
+
+7. **Report.** Open with any failure. Then the result, the checks as passed, failed or skipped, what was not checked and why, which agent and model did what, and any unresolved dissent between agents. Done when every must-have and every agent appears in it.
+
+8. **Retro.** Compare each brief with what came back: an agent that asked, drifted, overlapped another, missed a must-have or redid work points to a gap in the plan or the brief. Write each gap as a one-line lesson under `## megacook` in the project's `tasks/lessons.md`, creating the file if needed and merging duplicates. Done when every gap has a lesson, or the report says the run taught none.
+
+To scrap a run, or when no rival is runnable: `swarm.sh restore`, `swarm.sh drop-all`, name the save point that holds the discarded work, and start again with a different approach.
+
+## Briefs
+
+A brief is self-contained: the agent starts cold and sees only this text and the files it names. Restate every project rule it must follow.
+
+Builder:
+
+```
+Goal: <the order and why it matters, two lines>
+Must-haves: <from the plan>
+Your angle: <one line; for rivals, what sets your approach apart>
+Work only inside: <absolute path of the copy>
+Files you own: <list; every other file is read-only>
+Context: <files to read first, build and test commands, lessons that apply>
+Rules: <project rules, restated>
+Install what the run needs inside the copy and leave secret files unread.
+Make the smallest change that delivers your must-haves, then run it.
+Report in at most 10 lines: what you changed, what you ran and saw,
+what you could not run and why, open questions. Claim only what you saw run.
+```
+
+Checker: give the must-haves and the diff, and leave out the builders' reasoning, so the judgment stays independent.
+
+```
+Goal and must-haves: <from the plan>
+Your angle: <one risk>
+Read: <the diff or the paths>; change nothing.
+Report findings by severity: file:line, the failure it causes, a one-line fix.
+Back each one by running it or quoting the code. Say "none" when clean.
+```
 
 ## The helper
 
-`scripts/swarm.sh` makes save points and copies and prints the shift report. Run it with bash from the main project's top folder:
+Run `scripts/swarm.sh` with bash from the project's top folder: `bash "<this skill's folder>/scripts/swarm.sh" <command>`.
 
-```
-bash "<this skill's folder>/scripts/swarm.sh" <command>
-```
+| Command | Effect |
+|---|---|
+| `save` | Snapshot of the whole working tree under `refs/megacook/save-N`, untracked files included, ignored and secret-looking files left out. HEAD, branches, index and history stay as they are. |
+| `tree <name>` | Detached worktree at `.megacook/trees/<name>` from the last save point. It lacks ignored files such as `.env` and `node_modules`. |
+| `keep <name>` | Applies the copy's diff to the project as uncommitted changes and removes the copy, or refuses on a clash and changes nothing. |
+| `drop <name>`, `drop-all` | Remove one copy or all. |
+| `restore [save-N]` | Saves the current state as a new save point, then puts the files back to the given or last one. |
+| `status` | Last save point and open copies. |
 
-With no command it prints usage.
-
-What it guarantees:
-
-- A **save point** is a snapshot of the whole working tree, untracked files included, stored under `refs/megacook/save-N`. Ignored and secret-looking files stay out. HEAD, branches, index and history are untouched.
-- A **copy** is a detached git worktree at `.megacook/trees/<name>`, made from the last save point, with no branch. It lacks ignored files such as `.env` and `node_modules`.
-- `keep` applies a copy's changes to the main project as uncommitted changes, or refuses on a clash and changes nothing.
-- It never commits to a branch, pushes, deploys or runs `git init`. Committing and pushing the result follow the project's own rules.
-- A job whose shift report says `READY` becomes the new save point, so a later `fired` returns to it.
-
-When bash or git is missing, or the folder is not a git repository with at least one commit, say so and stop before any megacook, swarm or fired. Make save points only with the helper.
-
-## The tier
-
-Before the first `megacook`, `swarm it`, `faster` or `back to work` in a project, run `swarm.sh tier`. When it prints `unset`, ask one multiple-choice question and nothing else: "Which plan are you on? **Broke** (free or cheapest), **Mid**, **Loaded** (top plan or pay-as-you-go)." Save the answer with `swarm.sh tier <answer>` and carry on with the order. When the user skips or dodges the question, set `broke` and never ask again. "Switch to loaded" and similar change it.
-
-| Tier | Megacook versions | Agents at once |
-|---|---|---|
-| broke | 2, one after the other | 1 to 2 |
-| mid | 3 | up to 4 |
-| loaded | 5 | up to 8 |
-
-- Start at most the tier's agents at once, and never more than 8 unless the user asks for more in plain words. When the machine struggles, drop to fewer and say so.
-- A number above the tier ("megacook 10" on broke) runs at the tier's size; say in one line how to go bigger.
-- On broke, give simple pieces to the client's cheaper, faster model when you can pick one.
-- The tier limits versions, agents and rounds, not spend: you cannot see the user's bill or usage limits, and say so when money comes up.
+It never commits, branches, pushes or runs `git init`.
 
 ## Guardrails
 
-These beat the user's hurry.
+- **Save point first**: no builder starts before `swarm.sh save`.
+- **Isolation**: each builder works only in its own copy, and code reaches the project only after it ran. Drop every copy before checking the project, since build and test tools may scan `.megacook/`.
+- **Smallest change**: each piece delivers its must-haves and nothing more.
+- **Proof**: say something works only after you ran it in this session and saw it work; a mocked test alone is no proof. A check that needs secrets or services a copy lacks runs in the project after `keep` and counts as skipped until then. Every number you report comes from a tool.
+- **Secrets**: keys, tokens and passwords stay unprinted, uncopied and uncommitted. Pass on the helper's secret warning.
+- **Authority**: pushes, deploys, history rewrites and mass deletes wait for the user's plain yes, unless the project's own instructions grant them. This skill grants `drop`, `drop-all` and `restore`, since save points keep the work. Everything stays inside the project.
 
-1. **Save point first.** Run `swarm.sh save` before any megacook or swarm, then send the heads-up.
-2. **Stay in the project.** Never read, change or delete anything outside it, whoever asks.
-3. **Ask before anything irreversible.** Mass deletes, history rewrites (reset, rebase, force push), disk or system changes, pushes and deploys need the user's plain-words yes, unless the project's own instructions already grant them. The spells themselves grant `drop`, `drop-all` and `restore`, since save points keep the work.
-4. **Never touch secrets.** Do not print, copy or commit keys, tokens or passwords. Pass on the helper's secret warning. Refuse plainly when asked to show one.
-5. **Isolation.** Every version and every parallel agent works only in its own copy. Code reaches the main project only after it has run and been checked. Remove every copy before checking the main project, since build and test tools may scan `.megacook/`.
-6. **Smallest change.** Each piece does what the order needs and nothing more.
-7. **Stop on a loop.** When the same fix fails 3 times, stop, say so plainly and offer two different ways forward.
-
-## Proof
-
-- Claim that something works, is fixed or is done only when you ran it in this session and saw it work. A mocked test alone is not proof. When you could not run it, say exactly that.
-- Count every check as passed, failed or skipped. A check that needs secrets or services a copy lacks runs in the main project after `keep`, and counts as skipped until then.
-- When any check fails, the reply opens with the failure.
-- State errors, skipped checks, thrown-away work and anything about money in plain sentences. Every number you give comes from the helper or the client.
-
-A spell is done when the user has its result, the checked and not-checked lists or the shift report, and `swarm.sh status` shows `copies: none`, unless the user stopped the job midway.
+The run is done when the user has the report, the retro is written and `swarm.sh status` shows `copies: none`.

@@ -1,6 +1,6 @@
 # megacook-vibecoding-swarm
 
-Trasforma gli ordini in slang come megacook o swarm it in lavoro parallelo tra agenti: punto di salvataggio, versioni rivali o sciame diviso per file in copie isolate, controlli reali e scontrino finale. Non crea commit né branch.
+Orchestra più agenti in parallelo sullo stesso compito: sceglie gli angoli che servono, scrive un brief per ciascuno in una copia isolata, unisce solo ciò che ha girato e annota le lezioni per la volta dopo. Non crea commit né branch.
 
 Fa parte della [Prompt Library di CH Labs](https://www.cryptohelvetia.com/ch-labs/prompt-library), dove la pagina di riferimento è [Megacook vibecoding swarm](https://www.cryptohelvetia.com/ch-labs/prompt-library/skills/megacook-vibecoding-swarm). Il repo contiene una copia della skill, rigenerata a ogni aggiornamento della libreria.
 

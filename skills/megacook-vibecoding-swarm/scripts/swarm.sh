@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# megacook-vibecoding-swarm helper: save points, isolated copies and the shift report.
+# megacook-vibecoding-swarm helper: save points and isolated copies.
 # Run from the main project's top folder:
 #   bash <skill-folder>/scripts/swarm.sh <command> [args]
 # Needs bash and git. Writes only inside the project: .megacook/ and refs/megacook/*.
@@ -8,7 +8,6 @@ set -euo pipefail
 
 MC=".megacook"
 REFS="refs/megacook"
-WIDTH=32
 # Secret-looking files stay out of save points and copies.
 SECRET_EXCLUDES=(
   ':(exclude,glob)**/.env' ':(exclude,glob)**/.env.*' ':(exclude,glob)**/*.pem'
@@ -24,20 +23,13 @@ usage() {
   cat <<'EOF'
 megacook-vibecoding-swarm helper
 
-  tier [broke|mid|loaded]   show or set the budget tier
   save                       snapshot the whole project as a save point (HEAD and branches untouched)
   tree <name>                make an isolated copy at .megacook/trees/<name> from the last save point
   keep <name>                apply a checked copy to the project as uncommitted changes, then remove it
   drop <name>                remove a copy
   drop-all                   remove every copy
   restore [save-N]           put the files back to a save point (current state is saved first)
-  job <name>                 start the clock on a job
-  report [options]           print and log the shift report
-      --versions N --kept N --fired N --agents N
-      --passed N --failed N --skipped N
-      --tokens TEXT --cost TEXT   (only real figures from the tool)
-  report --last              reprint the last shift report
-  status                     tier, last save point, current job, copies
+  status                     last save point and copies
 EOF
 }
 
@@ -104,18 +96,6 @@ warn_secrets() {
     echo "warning: secret-looking files are not in .gitignore. They stay out of save points and copies:"
     echo "$found" | sed 's/^/  /'
   fi
-}
-
-cmd_tier() {
-  mkdir -p "$MC"
-  if [ $# -eq 0 ]; then
-    if [ -f "$MC/tier" ]; then cat "$MC/tier"; else echo "unset"; fi
-    return
-  fi
-  case "$1" in
-    broke|mid|loaded) echo "$1" > "$MC/tier"; echo "tier: $1";;
-    *) die "tier must be broke, mid or loaded";;
-  esac
 }
 
 cmd_save() {
@@ -210,109 +190,11 @@ cmd_restore() {
     echo "note: HEAD has moved since $save; the restored files show as changes against the current HEAD"
   fi
   echo "restored to $save"
-  echo "the thrown-away work is kept in save point save-$pre_n"
-}
-
-cmd_job() {
-  [ $# -ge 1 ] || die "usage: job <name>"
-  mkdir -p "$MC"
-  local name
-  name="$(printf '%s' "$*" | tr -d '"\\|' | tr '\n' ' ')"
-  printf '%s|%s\n' "$(date +%s)" "$name" > "$MC/current-job"
-  echo "job started: $name"
-}
-
-row() { printf "%-$((WIDTH - 10))s%10s\n" "$1" "$2"; }
-rule() { printf '%*s\n' "$WIDTH" '' | tr ' ' "${1:--}"; }
-centre() { local t="$1" pad; pad=$(( (WIDTH - ${#t}) / 2 )); [ "$pad" -lt 0 ] && pad=0; printf '%*s%s\n' "$pad" '' "$t"; }
-
-cmd_report() {
-  mkdir -p "$MC"
-  if [ "${1:-}" = "--last" ]; then
-    [ -f "$MC/last-report.txt" ] || die "no shift report yet"
-    cat "$MC/last-report.txt"
-    return
-  fi
-  local versions="" kept="" fired="" agents="" passed=0 failed=0 skipped=0 tokens="" cost=""
-  while [ $# -gt 0 ]; do
-    [ $# -ge 2 ] || die "missing value for report option $1"
-    case "$1" in
-      --versions) versions="$2";; --kept) kept="$2";; --fired) fired="$2";;
-      --agents) agents="$2";; --passed) passed="$2";; --failed) failed="$2";;
-      --skipped) skipped="$2";; --tokens) tokens="$2";; --cost) cost="$2";;
-      *) die "unknown report option: $1";;
-    esac
-    shift 2
-  done
-  local v
-  for v in "$versions" "$kept" "$fired" "$agents" "$passed" "$failed" "$skipped"; do
-    case "$v" in *[!0-9]*) die "report counts must be whole numbers";; esac
-  done
-
-  local name="(no job name)" clock="" files=""
-  if [ -f "$MC/current-job" ]; then
-    local start secs
-    start="$(cut -d'|' -f1 "$MC/current-job")"
-    name="$(cut -d'|' -f2- "$MC/current-job")"
-    secs=$(( $(date +%s) - start ))
-    if [ "$secs" -ge 3600 ]; then clock="$((secs / 3600))h $(((secs % 3600) / 60))m"
-    else clock="$((secs / 60))m $((secs % 60))s"; fi
-  fi
-  if [ -f "$MC/last-save" ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    local now
-    now="$(snapshot "megacook: report")"
-    files="$(git diff --name-only "$REFS/$(cat "$MC/last-save")" "$now" | wc -l | tr -d ' ')"
-  fi
-
-  local verdict
-  if [ "$failed" -gt 0 ]; then verdict="CHECKS FAILED"
-  elif [ "$passed" -gt 0 ]; then verdict="READY"
-  else verdict="NOTHING WAS CHECKED"; fi
-
-  local short="$name"
-  [ "${#short}" -le $((WIDTH - 7)) ] || short="${short:0:$((WIDTH - 10))}..."
-
-  {
-    rule "="
-    centre "SHIFT REPORT"
-    rule "="
-    printf 'JOB    %s\n' "$short"
-    printf 'DATE   %s\n' "$(date '+%Y-%m-%d %H:%M')"
-    rule
-    if [ -n "$versions" ]; then
-      row "VERSIONS COOKED" "$versions"
-      [ -z "$kept" ] || row "  KEPT" "$kept"
-      [ -z "$fired" ] || row "  FIRED" "$fired"
-    fi
-    [ -z "$agents" ] || row "AGENTS ON SHIFT" "$agents"
-    rule
-    row "CHECKS PASSED" "$passed"
-    row "CHECKS FAILED" "$failed"
-    row "CHECKS SKIPPED" "$skipped"
-    [ -z "$files" ] || row "FILES CHANGED" "$files"
-    [ -z "$clock" ] || row "TIME ON THE CLOCK" "$clock"
-    [ -z "$tokens" ] || row "TOKENS" "$tokens"
-    [ -z "$cost" ] || row "COST" "$cost"
-    rule
-    centre "$verdict"
-    rule
-    centre "back to work."
-    rule "="
-  } > "$MC/last-report.txt"
-
-  printf '{"ts":"%s","job":"%s","versions":"%s","kept":"%s","fired":"%s","agents":"%s","passed":%s,"failed":%s,"skipped":%s,"files":"%s","clock":"%s","verdict":"%s"}\n' \
-    "$(date '+%Y-%m-%dT%H:%M:%S')" "$name" "$versions" "$kept" "$fired" "$agents" \
-    "$passed" "$failed" "$skipped" "$files" "$clock" "$verdict" >> "$MC/log.jsonl"
-  rm -f "$MC/current-job"
-  # A checked job becomes the new save point, so a later "fired" returns to it.
-  if [ "$verdict" = "READY" ] && [ -f "$MC/last-save" ]; then cmd_save >/dev/null 2>&1 || true; fi
-  cat "$MC/last-report.txt"
+  echo "the discarded work is kept in save point save-$pre_n"
 }
 
 cmd_status() {
-  echo "tier: $(cmd_tier)"
   if [ -f "$MC/last-save" ]; then echo "last save point: $(cat "$MC/last-save")"; else echo "last save point: none"; fi
-  if [ -f "$MC/current-job" ]; then echo "current job: $(cut -d'|' -f2- "$MC/current-job")"; else echo "current job: none"; fi
   local any=0 d name
   if [ -d "$MC/trees" ]; then
     for d in "$MC/trees"/*/; do
@@ -328,15 +210,12 @@ cmd_status() {
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
 case "$cmd" in
-  tier) cmd_tier "$@";;
   save) cmd_save "$@";;
   tree) cmd_tree "$@";;
   keep) cmd_keep "$@";;
   drop) cmd_drop "$@";;
   drop-all) cmd_drop_all "$@";;
   restore) cmd_restore "$@";;
-  job) cmd_job "$@";;
-  report) cmd_report "$@";;
   status) cmd_status "$@";;
   ""|help|-h|--help) usage;;
   *) usage; die "unknown command: $cmd";;
