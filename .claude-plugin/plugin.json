@@ -1,6 +1,6 @@
 {
   "name": "megacook-vibecoding-swarm",
-  "description": "Turns slang build orders into parallel agent work: a save point, rival versions or a file-split swarm in isolated copies, real checks, a shift report. Use when the user says megacook, swarm it or lock in.",
+  "description": "Turns loud build orders into safe parallel agent work: a save point, rival versions or a file-split swarm in isolated copies, real checks. Use when the user says megacook, swarm it, lock in or fired.",
   "author": {
     "name": "Tiziano Boccaccini"
   },
